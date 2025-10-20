@@ -1,0 +1,73 @@
+version: '3.8'
+
+services:
+  # Aplicación Prueba
+  prueba:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    container_name: prueba-app
+    ports:
+      - "8080:8080"
+    environment:
+      - DB_DRIVER=postgres
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_USER=postgres
+      - DB_PASSWORD=postgres
+      - DB_NAME=prueba
+      - NATS_URL=nats://nats:4222
+      - NATS_READINGS_TOPIC=sensor.readings
+      - NATS_CONFIG_TOPIC=sensor.config
+      - NATS_RESPONSES_TOPIC=sensor.responses
+      - PORT=8080
+      - ENVIRONMENT=production
+    depends_on:
+      - postgres
+      - nats
+    restart: unless-stopped
+    networks:
+      - prueba-network
+
+  # PostgreSQL
+  postgres:
+    image: postgres:15-alpine
+    container_name: prueba-postgres
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_DB=prueba
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - prueba-network
+
+  # NATS
+  nats:
+    image: nats:latest
+    container_name: prueba-nats
+    ports:
+      - "4222:4222"  # Client connections
+      - "8222:8222"  # HTTP monitoring
+    command: ["-js", "-m", "8222"]
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:8222/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - prueba-network
+
+volumes:
+  postgres-data:
+
+networks:
+  prueba-network:
+    driver: bridge
